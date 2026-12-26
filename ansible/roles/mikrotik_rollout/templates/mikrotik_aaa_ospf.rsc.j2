@@ -1,0 +1,35 @@
+# Rendered by Ansible for {{ inventory_hostname }} ({{ ansible_host }})
+# RouterOS: {{ routeros_version | default('v7') }} | OSPF Area: {{ ospf_area_id }}
+
+# 1. Break-Glass Local Emergency Fallback
+:if ([:len [/user find name="{{ breakglass_username }}"]] = 0) do={
+  /user add name="{{ breakglass_username }}" group=full password="{{ breakglass_password }}" comment="Emergency Break-Glass Fallback"
+}
+
+# 2. HA RADIUS Servers (Primary + Secondary)
+/radius remove [find comment~"^HA-RADIUS-"]
+/radius add service=login address={{ radius_primary_ip }} secret="{{ radius_shared_secret }}" timeout={{ radius_timeout }} src-address={{ loopback_ip | default(ansible_host) }} comment="HA-RADIUS-Primary"
+/radius add service=login address={{ radius_secondary_ip }} secret="{{ radius_shared_secret }}" timeout={{ radius_timeout }} src-address={{ loopback_ip | default(ansible_host) }} comment="HA-RADIUS-Secondary"
+/user aaa set use-radius=yes default-group=read accounting=yes
+
+{% if ospf_enabled | bool %}
+# 3. OSPF Dynamic Routing ({{ routeros_version | default('v7') | upper }})
+:if ([:len [/interface bridge find name="lo0"]] = 0) do={
+  /interface bridge add name=lo0 comment="OSPF Loopback"
+}
+:if ([:len [/ip address find interface="lo0"]] = 0) do={
+  /ip address add address={{ loopback_ip | default(ansible_host) }}/32 interface=lo0
+}
+{% if (routeros_version | default('v7')) == 'v7' %}
+/routing ospf instance add name=ospf-v2 version=2 router-id={{ loopback_ip | default(ansible_host) }}
+/routing ospf area add name=backbone instance=ospf-v2 area-id={{ ospf_area_id }}
+/routing ospf interface-template add area=backbone interfaces=lo0 passive=yes
+/routing ospf interface-template add area=backbone interfaces={{ tunnel_interface | default('wg-hq') }} type=ptp cost={{ ospf_tunnel_cost | default(10) }} auth=md5 auth-key="{{ ospf_md5_key }}"
+/routing ospf interface-template add area=backbone interfaces={{ lan_interface | default('bridge-lan') }} passive=yes
+{% else %}
+/routing ospf instance set default router-id={{ loopback_ip | default(ansible_host) }}
+/routing ospf network add network={{ loopback_ip | default(ansible_host) }}/32 area=backbone
+/routing ospf interface add interface={{ tunnel_interface | default('wg-hq') }} network-type=point-to-point cost={{ ospf_tunnel_cost | default(10) }} authentication=md5 authentication-key="{{ ospf_md5_key }}"
+/routing ospf interface add interface={{ lan_interface | default('bridge-lan') }} passive=yes
+{% endif %}
+{% endif %}

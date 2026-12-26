@@ -1,0 +1,58 @@
+---
+- name: Ensure local backup directory exists on control node (Oxidized-ready)
+  ansible.builtin.file:
+    path: "{{ mikrotik_backup_dir }}"
+    state: directory
+    mode: "0750"
+  delegate_to: localhost
+
+- name: Step 1 - Capture pre-flight RouterOS configuration export before any change
+  ansible.builtin.raw: "/export show-sensitive"
+  register: preflight_export
+  changed_when: false
+
+- name: Save pre-flight MikroTik backup to control node
+  ansible.builtin.copy:
+    content: "{{ preflight_export.stdout }}"
+    dest: "{{ mikrotik_backup_dir }}/{{ inventory_hostname }}_pre_radius.rsc"
+    mode: "0600"
+  delegate_to: localhost
+  when: preflight_export.stdout is defined
+
+- name: Step 2 - Render RouterOS v6/v7 HA RADIUS + Break-Glass + OSPF script
+  ansible.builtin.template:
+    src: mikrotik_aaa_ospf.rsc.j2
+    dest: "{{ mikrotik_backup_dir }}/{{ inventory_hostname }}_rendered.rsc"
+    mode: "0600"
+  delegate_to: localhost
+
+- name: Step 3 - Provision local emergency Break-Glass administrator first (zero lockout risk)
+  ansible.builtin.raw: >-
+    :if ([:len [/user find name="{{ breakglass_username }}"]] = 0) do={
+      /user add name="{{ breakglass_username }}" group=full password="{{ breakglass_password }}" comment="Emergency Break-Glass Fallback"
+    }
+  changed_when: true
+
+- name: Step 4 - Configure Primary and Secondary RADIUS servers and enable AAA
+  ansible.builtin.raw: >-
+    /radius remove [find comment~"^HA-RADIUS-"];
+    /radius add service=login address={{ radius_primary_ip }} secret="{{ radius_shared_secret }}" timeout={{ radius_timeout }} src-address={{ loopback_ip | default(ansible_host) }} comment="HA-RADIUS-Primary";
+    /radius add service=login address={{ radius_secondary_ip }} secret="{{ radius_shared_secret }}" timeout={{ radius_timeout }} src-address={{ loopback_ip | default(ansible_host) }} comment="HA-RADIUS-Secondary";
+    /user aaa set use-radius=yes default-group=read accounting=yes
+  changed_when: true
+
+- name: Step 5 - Configure centralized syslog for administrative logins
+  ansible.builtin.raw: >-
+    :if ([:len [/system logging action find name="syslog-sec"]] = 0) do={
+      /system logging action add name=syslog-sec target=remote remote={{ radius_primary_ip }} remote-port=514
+    };
+    :if ([:len [/system logging find action="syslog-sec"]] = 0) do={
+      /system logging add topics=system,account,info action=syslog-sec
+    }
+  changed_when: true
+
+- name: Step 6 - Verify RouterOS still responds and RADIUS entries are active
+  ansible.builtin.raw: "/radius print count-only; /user aaa print"
+  register: post_check
+  changed_when: false
+  failed_when: post_check.rc != 0

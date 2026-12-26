@@ -1,0 +1,38 @@
+---
+- name: Install systemd unit for FreeRADIUS HA Prometheus exporter
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/radius-exporter.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=FreeRADIUS HA Probe Prometheus Exporter
+      After=network-online.target docker.service
+      Wants=network-online.target
+
+      [Service]
+      Type=simple
+      Environment="EXPORTER_PORT={{ exporter_port }}"
+      Environment="PRIMARY_RADIUS_IP={{ radius_primary_ip }}"
+      Environment="SECONDARY_RADIUS_IP={{ radius_secondary_ip }}"
+      Environment="RADIUS_SHARED_SECRET={{ radius_shared_secret }}"
+      ExecStart=/usr/bin/python3 {{ stack_install_dir }}/monitoring/radius_exporter.py
+      Restart=always
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Enable and start radius-exporter service
+  ansible.builtin.systemd:
+    name: radius-exporter
+    enabled: true
+    daemon_reload: true
+    state: started
+
+- name: Install Zabbix UserParameter for live radtest checks (if Zabbix agent is present)
+  ansible.builtin.copy:
+    dest: /etc/zabbix/zabbix_agent2.d/radius_ha.conf
+    mode: "0644"
+    content: |
+      UserParameter=radius.node.up[*],radtest -t pap healthcheck healthcheck $1:1812 0 "$2" 2>&1 | grep -Eq "Access-Accept|Access-Reject" && echo 1 || echo 0
+  ignore_errors: true

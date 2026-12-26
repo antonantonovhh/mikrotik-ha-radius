@@ -1,0 +1,46 @@
+zabbix_export:
+  version: "7.0"
+  template_groups:
+    - uuid: 7df96b18c230490a9a0a9e2307226338
+      name: Templates/Network AAA
+  templates:
+    - uuid: a4e1b2c3d4e54f608123456789abcdef
+      template: "Template FreeRADIUS HA for MikroTik Fleet"
+      name: "Template FreeRADIUS HA for MikroTik Fleet"
+      description: "Monitors Primary and Secondary FreeRADIUS availability via radtest UserParameter and alerts on failover or total outage."
+      groups:
+        - name: Templates/Network AAA
+      macros:
+        - macro: "{$RADIUS_PRIMARY_IP}"
+          value: "10.255.0.10"
+        - macro: "{$RADIUS_SECONDARY_IP}"
+          value: "10.255.0.11"
+        - macro: "{$RADIUS_SHARED_SECRET}"
+          type: SECRET_TEXT
+          value: "CHANGE_ME"
+      items:
+        - uuid: 11111111111141118111111111111101
+          name: "FreeRADIUS Primary Node Reachable (radtest)"
+          key: 'radius.node.up[{$RADIUS_PRIMARY_IP},{$RADIUS_SHARED_SECRET}]'
+          delay: 30s
+          value_type: UNSIGNED
+          triggers:
+            - uuid: 22222222222242228222222222222201
+              expression: "max(/Template FreeRADIUS HA for MikroTik Fleet/radius.node.up[{$RADIUS_PRIMARY_IP},{$RADIUS_SHARED_SECRET}],#2)=0"
+              name: "FreeRADIUS Primary ({$RADIUS_PRIMARY_IP}) is DOWN — MikroTik failed over to Secondary"
+              priority: HIGH
+        - uuid: 11111111111141118111111111111102
+          name: "FreeRADIUS Secondary Node Reachable (radtest)"
+          key: 'radius.node.up[{$RADIUS_SECONDARY_IP},{$RADIUS_SHARED_SECRET}]'
+          delay: 30s
+          value_type: UNSIGNED
+          triggers:
+            - uuid: 22222222222242228222222222222202
+              expression: "max(/Template FreeRADIUS HA for MikroTik Fleet/radius.node.up[{$RADIUS_SECONDARY_IP},{$RADIUS_SHARED_SECRET}],#2)=0"
+              name: "FreeRADIUS Secondary ({$RADIUS_SECONDARY_IP}) is DOWN"
+              priority: HIGH
+      triggers:
+        - uuid: 33333333333343338333333333333301
+          expression: "last(/Template FreeRADIUS HA for MikroTik Fleet/radius.node.up[{$RADIUS_PRIMARY_IP},{$RADIUS_SHARED_SECRET}])=0 and last(/Template FreeRADIUS HA for MikroTik Fleet/radius.node.up[{$RADIUS_SECONDARY_IP},{$RADIUS_SHARED_SECRET}])=0"
+          name: "CRITICAL: Both HA FreeRADIUS nodes are DOWN (Break-Glass Fallback active)"
+          priority: DISASTER

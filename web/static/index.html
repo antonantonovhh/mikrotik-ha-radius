@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MikroTik HA RADIUS · Управление учётками, OSPF и мониторинг</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #11192c;
+    --panel-2: #17223a;
+    --border: #253453;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    background: linear-gradient(90deg, #0f172a, #162447);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 16px; color: #fff;
+  }
+  h1 { margin: 0; font-size: 18px; }
+  .subtitle { color: var(--muted); font-size: 13px; }
+  .hdr-badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill {
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+    text-decoration: none;
+  }
+  .pill.ok { border-color: rgba(34,197,94,.45); color: #4ade80; background: rgba(34,197,94,.12); }
+  .pill.warn { border-color: rgba(245,158,11,.5); color: #fbbf24; background: rgba(245,158,11,.14); }
+  .pill.crit { border-color: rgba(239,68,68,.55); color: #f87171; background: rgba(239,68,68,.16); }
+
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px; margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .val { font-size: 26px; font-weight: 800; margin-top: 6px; }
+  .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  .ha-bar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 18px; margin-bottom: 18px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .ha-nodes { display: flex; gap: 12px; flex-wrap: wrap; }
+  .node-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; display: flex; align-items: center; gap: 12px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .dot.up { background: var(--green); box-shadow: 0 0 10px rgba(34,197,94,.7); }
+  .dot.down { background: var(--red); box-shadow: 0 0 10px rgba(239,68,68,.7); }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tab {
+    background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+    padding: 9px 16px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 14px;
+  }
+  .tab.active { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+  .section { display: none; }
+  .section.active { display: block; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 16px; }
+  .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  input, select {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 11px; border-radius: 8px; font-size: 13px;
+  }
+  button {
+    background: #0284c7; color: #fff; border: 0; border-radius: 8px;
+    padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.danger { background: #dc2626; }
+  button.success { background: #16a34a; }
+  button.ghost { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  button.sm { padding: 5px 10px; font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+  }
+  .b-full { background: rgba(167,139,250,.18); color: #c4b5fd; }
+  .b-write { background: rgba(56,189,248,.18); color: #7dd3fc; }
+  .b-read { background: rgba(148,163,184,.2); color: #cbd5e1; }
+  .b-ok { background: rgba(34,197,94,.18); color: #4ade80; }
+  .b-err { background: rgba(239,68,68,.18); color: #f87171; }
+  .b-warn { background: rgba(245,158,11,.2); color: #fbbf24; }
+
+  pre {
+    background: #060a14; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; overflow-x: auto; font-family: Consolas, "Courier New", monospace;
+    font-size: 12px; color: #cbd5e1; margin: 10px 0 0;
+  }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; background: #1e293b; border: 1px solid #38bdf8;
+    color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 99;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">HA</div>
+    <div>
+      <h1>MikroTik HA RADIUS · Центр управления AAA и OSPF</h1>
+      <div class="subtitle">Централизованные учётки (Mikrotik-Group) · Failover Primary/Secondary · Local Break-Glass · Prometheus / Zabbix</div>
+    </div>
+  </div>
+  <div class="hdr-badges">
+    <span id="hdr-cluster" class="pill ok">CLUSTER: HEALTHY</span>
+    <a href="/metrics" target="_blank" class="pill">/metrics (Prometheus)</a>
+    <a href="/health" target="_blank" class="pill">/health</a>
+  </div>
+</header>
+
+<main>
+  <section class="kpi-grid">
+    <div class="kpi"><div class="label">Состояние HA-кластера</div><div class="val" id="kpi-state">—</div><div class="sub" id="kpi-nodes">Узлы: —</div></div>
+    <div class="kpi"><div class="label">Администраторы</div><div class="val" id="kpi-users">—</div><div class="sub" id="kpi-revoked">Отозвано: —</div></div>
+    <div class="kpi"><div class="label">Флот MikroTik (NAS)</div><div class="val" id="kpi-nas">—</div><div class="sub">OSPF Area 0 + Break-Glass</div></div>
+    <div class="kpi"><div class="label">События AAA</div><div class="val" id="kpi-auth">—</div><div class="sub" id="kpi-auth-sub">Accept / Reject / Fallback</div></div>
+  </section>
+
+  <section class="ha-bar">
+    <div>
+      <strong>Симулятор отказа HA RADIUS:</strong> переключайте узлы, чтобы проверить Failover на Secondary и Local Break-Glass Fallback в <code>radtest</code>
+    </div>
+    <div class="ha-nodes" id="ha-nodes"></div>
+  </section>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="users">1. Учётные записи (radcheck)</button>
+    <button class="tab" data-tab="nas">2. Флот MikroTik &amp; OSPF-конфиги</button>
+    <button class="tab" data-tab="radtest">3. Проверка входа (radtest / Failover)</button>
+    <button class="tab" data-tab="logs">4. Журнал AAA &amp; /metrics</button>
+  </div>
+
+  <!-- TAB 1: USERS -->
+  <section id="tab-users" class="section active">
+    <div class="card">
+      <h2>Создать администратора (мгновенно применяется ко всем 100+ MikroTik)</h2>
+      <div class="form-row">
+        <input id="u-name" placeholder="Логин (напр. sergey.netops)" />
+        <input id="u-full" placeholder="ФИО / роль (напр. Сергей L2)" />
+        <input id="u-pass" type="password" placeholder="Пароль (мин. 6 символов)" />
+        <select id="u-role">
+          <option value="full">Mikrotik-Group := full (Полные права)</option>
+          <option value="write">Mikrotik-Group := write (Настройка)</option>
+          <option value="read" selected>Mikrotik-Group := read (Только чтение)</option>
+        </select>
+        <button id="btn-create-user">Добавить учётку</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Централизованные учётные записи</h2>
+      <table>
+        <thead><tr><th>Логин</th><th>Сотрудник</th><th>Mikrotik-Group</th><th>Статус</th><th>Обновлено</th><th>Действия</th></tr></thead>
+        <tbody id="users-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 2: NAS FLEET -->
+  <section id="tab-nas" class="section">
+    <div class="card">
+      <h2>Добавить маршрутизатор MikroTik в реестр NAS</h2>
+      <div class="form-row">
+        <input id="n-ip" placeholder="Management / Loopback IP (10.255.1.99)" />
+        <input id="n-name" placeholder="Hostname (br-sochi-01)" />
+        <select id="n-ver">
+          <option value="v7" selected>RouterOS v7 (OSPF v2 + RadSec)</option>
+          <option value="v6">RouterOS v6 (Legacy OSPF + VPN)</option>
+        </select>
+        <input id="n-tun" value="wg-hq" placeholder="Интерфейс туннеля (wg-hq / gre-hq)" />
+        <input id="n-site" placeholder="Площадка / город" />
+        <button id="btn-add-nas">Добавить NAS</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Реестр MikroTik (NAS)</h2>
+      <table>
+        <thead><tr><th>Hostname</th><th>Loopback / IP</th><th>RouterOS</th><th>OSPF Area</th><th>Площадка</th><th>Конфиг (.rsc)</th></tr></thead>
+        <tbody id="nas-tbody"></tbody>
+      </table>
+    </div>
+    <div class="card" id="rsc-card" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <h2 id="rsc-title" style="margin:0;">Сгенерированный конфиг RouterOS</h2>
+        <button class="ghost sm" id="btn-copy-rsc">Скопировать .rsc</button>
+      </div>
+      <pre id="rsc-code"></pre>
+    </div>
+  </section>
+
+  <!-- TAB 3: RADTEST -->
+  <section id="tab-radtest" class="section">
+    <div class="card">
+      <h2>Интерактивный тест аутентификации (radtest + HA Failover + Break-Glass)</h2>
+      <p class="subtitle" style="margin-top:0;">
+        Демо-учётки: <code>anton.admin</code> / <code>NetOps!2026</code> (full), <code>elena.noc</code> / <code>Monitor#2026</code> (read),
+        отозванный <code>former.contractor</code> / <code>OldPass#2025</code>, аварийный break-glass при отказе обоих RADIUS: <code>breakglass-ops</code> / <code>Emergency!MikroTik#2026</code>.
+      </p>
+      <div class="form-row">
+        <select id="rt-nas"></select>
+        <input id="rt-user" value="anton.admin" placeholder="Логин" />
+        <input id="rt-pass" type="password" value="NetOps!2026" placeholder="Пароль" />
+        <button id="btn-radtest">Выполнить radtest</button>
+      </div>
+      <div id="rt-result" style="display:none;margin-top:12px;">
+        <div id="rt-banner"></div>
+        <pre id="rt-trace"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: LOGS & METRICS -->
+  <section id="tab-logs" class="section">
+    <div class="card">
+      <h2>Журнал административных подключений (radpostauth)</h2>
+      <table>
+        <thead><tr><th>Время (UTC)</th><th>Пользователь</th><th>MikroTik</th><th>Ответ RADIUS</th><th>Группа</th><th>Узел</th><th>Задержка</th><th>Причина</th></tr></thead>
+        <tbody id="logs-tbody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Аудит действий в веб-панели (audit_log)</h2>
+      <table>
+        <thead><tr><th>Время (UTC)</th><th>Актор</th><th>Действие</th><th>Объект</th><th>Детали</th></tr></thead>
+        <tbody id="audit-tbody"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;">Живой экспорт Prometheus (<code>/metrics</code>)</h2>
+        <button class="ghost sm" id="btn-refresh-metrics">Обновить метрики</button>
+      </div>
+      <pre id="metrics-pre"></pre>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3000);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+  });
+  const ct = res.headers.get('content-type') || '';
+  const data = ct.includes('application/json') ? await res.json() : await res.text();
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.section').forEach((s) => s.classList.remove('active'));
+    btn.classList.add('active');
+    $('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'logs') loadMetrics();
+  });
+});
+
+async function refreshAll() {
+  const [summary, usersData, nasData, logsData, auditData] = await Promise.all([
+    api('/api/summary'),
+    api('/api/users'),
+    api('/api/nas'),
+    api('/api/logs'),
+    api('/api/audit'),
+  ]);
+  renderSummary(summary);
+  renderUsers(usersData.users);
+  renderNas(nasData.nas);
+  renderLogs(logsData.logs);
+  renderAudit(auditData.audit);
+}
+
+function renderSummary(s) {
+  const pill = $('hdr-cluster');
+  pill.textContent = 'CLUSTER: ' + s.cluster_state;
+  pill.className = 'pill ' + (s.cluster_state === 'HEALTHY' ? 'ok' : (s.cluster_state === 'DEGRADED' ? 'warn' : 'crit'));
+  $('kpi-state').textContent = s.cluster_state;
+  $('kpi-nodes').textContent = `Узлы UP: ${s.nodes_up} / ${s.nodes_total}`;
+  $('kpi-users').textContent = s.active_users;
+  $('kpi-revoked').textContent = `Отозвано: ${s.revoked_users}`;
+  $('kpi-nas').textContent = s.nas_total;
+  $('kpi-auth').textContent = `${s.auth_accepts} / ${s.auth_rejects}`;
+  $('kpi-auth-sub').textContent = `Accept / Reject (Fallback: ${s.auth_fallbacks})`;
+
+  $('ha-nodes').innerHTML = s.nodes.map((n) => `
+    <div class="node-card">
+      <span class="dot ${n.is_up ? 'up' : 'down'}"></span>
+      <div>
+        <strong>${esc(n.node_id)}</strong>
+        <div class="subtitle">${esc(n.ip_address)}:${esc(n.port)} · ${n.is_up ? n.latency_ms + ' ms' : 'DOWN'}</div>
+      </div>
+      <button class="sm ${n.is_up ? 'danger' : 'success'}" onclick="toggleNode('${esc(n.node_id)}', ${n.is_up ? 'false' : 'true'})">
+        ${n.is_up ? 'Уронить узел' : 'Поднять узел'}
+      </button>
+    </div>
+  `).join('');
+}
+
+function renderUsers(users) {
+  $('users-tbody').innerHTML = users.map((u) => `
+    <tr>
+      <td><code>${esc(u.username)}</code></td>
+      <td>${esc(u.full_name)}</td>
+      <td><span class="badge b-${esc(u.role)}">${esc(u.role)}</span></td>
+      <td><span class="badge ${u.is_active ? 'b-ok' : 'b-err'}">${u.is_active ? 'Активен' : 'Отозван'}</span></td>
+      <td class="subtitle">${esc(u.updated_at)}</td>
+      <td>
+        ${u.is_active
+          ? `<button class="sm danger" onclick="revokeUser('${esc(u.username)}')">Отозвать доступ</button>`
+          : `<button class="sm success" onclick="restoreUser('${esc(u.username)}')">Восстановить</button>`}
+      </td>
+    </tr>
+  `).join('');
+}
+
+function renderNas(nasList) {
+  $('nas-tbody').innerHTML = nasList.map((n) => `
+    <tr>
+      <td><strong>${esc(n.shortname)}</strong><div class="subtitle">${esc(n.description)}</div></td>
+      <td><code>${esc(n.loopback_ip || n.nasname)}</code></td>
+      <td><span class="badge b-write">${esc(n.routeros_version.toUpperCase())}</span></td>
+      <td><code>${esc(n.ospf_area)}</code> (${esc(n.tunnel_if)})</td>
+      <td>${esc(n.site)}</td>
+      <td><button class="sm ghost" onclick="showRsc(${n.id}, '${esc(n.shortname)}')">Показать .rsc</button></td>
+    </tr>
+  `).join('');
+
+  const cur = $('rt-nas').value;
+  $('rt-nas').innerHTML = nasList.map((n) => `<option value="${esc(n.nasname)}">${esc(n.shortname)} (${esc(n.nasname)})</option>`).join('');
+  if (cur) $('rt-nas').value = cur;
+}
+
+function renderLogs(logs) {
+  $('logs-tbody').innerHTML = logs.map((l) => {
+    const cls = l.reply === 'Access-Accept' ? 'b-ok' : (l.reply.includes('Fallback') ? 'b-warn' : 'b-err');
+    return `<tr>
+      <td class="subtitle">${esc(l.authdate)}</td>
+      <td><code>${esc(l.username)}</code></td>
+      <td>${esc(l.nas_name)} <span class="subtitle">(${esc(l.nas_ip)})</span></td>
+      <td><span class="badge ${cls}">${esc(l.reply)}</span></td>
+      <td>${l.mikrotik_group ? `<span class="badge b-${esc(l.mikrotik_group)}">${esc(l.mikrotik_group)}</span>` : '—'}</td>
+      <td><code>${esc(l.radius_node)}</code></td>
+      <td>${esc(l.latency_ms)} ms</td>
+      <td class="subtitle">${esc(l.reason)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderAudit(items) {
+  $('audit-tbody').innerHTML = items.map((a) => `
+    <tr>
+      <td class="subtitle">${esc(a.created_at)}</td>
+      <td>${esc(a.actor)}</td>
+      <td><span class="badge b-write">${esc(a.action)}</span></td>
+      <td><code>${esc(a.target)}</code></td>
+      <td class="subtitle">${esc(a.details)}</td>
+    </tr>
+  `).join('');
+}
+
+async function loadMetrics() {
+  $('metrics-pre').textContent = await api('/metrics');
+}
+
+window.toggleNode = async (nodeId, isUp) => {
+  await api('/api/ha/toggle', { method: 'POST', body: JSON.stringify({ node_id: nodeId, is_up: isUp }) });
+  showToast(`${nodeId} -> ${isUp ? 'UP' : 'DOWN'}`);
+  await refreshAll();
+};
+
+window.revokeUser = async (u) => {
+  await api(`/api/users/${encodeURIComponent(u)}/revoke`, { method: 'POST', body: '{}' });
+  showToast(`Доступ для ${u} мгновенно отозван`);
+  await refreshAll();
+};
+
+window.restoreUser = async (u) => {
+  await api(`/api/users/${encodeURIComponent(u)}/restore`, { method: 'POST', body: '{}' });
+  showToast(`Доступ для ${u} восстановлен`);
+  await refreshAll();
+};
+
+window.showRsc = async (id, name) => {
+  const data = await api(`/api/nas/${id}/config`);
+  $('rsc-title').textContent = `Конфиг RouterOS (HA RADIUS + Break-Glass + OSPF) · ${name}`;
+  $('rsc-code').textContent = data.config;
+  $('rsc-card').style.display = 'block';
+  $('rsc-card').scrollIntoView({ behavior: 'smooth' });
+};
+
+$('btn-create-user').addEventListener('click', async () => {
+  try {
+    await api('/api/users', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: $('u-name').value,
+        full_name: $('u-full').value,
+        password: $('u-pass').value,
+        role: $('u-role').value,
+      }),
+    });
+    $('u-name').value = ''; $('u-full').value = ''; $('u-pass').value = '';
+    showToast('Администратор создан');
+    await refreshAll();
+  } catch (e) { showToast('Ошибка: ' + e.message); }
+});
+
+$('btn-add-nas').addEventListener('click', async () => {
+  try {
+    await api('/api/nas', {
+      method: 'POST',
+      body: JSON.stringify({
+        nasname: $('n-ip').value,
+        shortname: $('n-name').value,
+        routeros_version: $('n-ver').value,
+        tunnel_if: $('n-tun').value,
+        site: $('n-site').value,
+      }),
+    });
+    $('n-ip').value = ''; $('n-name').value = ''; $('n-site').value = '';
+    showToast('Маршрутизатор добавлен в NAS');
+    await refreshAll();
+  } catch (e) { showToast('Ошибка: ' + e.message); }
+});
+
+$('btn-radtest').addEventListener('click', async () => {
+  try {
+    const res = await api('/api/radtest', {
+      method: 'POST',
+      body: JSON.stringify({
+        nas_ip: $('rt-nas').value,
+        username: $('rt-user').value,
+        password: $('rt-pass').value,
+      }),
+    });
+    $('rt-result').style.display = 'block';
+    const cls = res.reply === 'Access-Accept' ? 'ok' : (res.reply.includes('Fallback') ? 'warn' : 'crit');
+    $('rt-banner').innerHTML = `<span class="pill ${cls}">${esc(res.reply)} · node=${esc(res.radius_node)} · group=${esc(res.mikrotik_group || 'none')} · ${esc(res.latency_ms)} ms</span> <span class="subtitle" style="margin-left:8px;">${esc(res.reason)}</span>`;
+    $('rt-trace').textContent = res.trace.join('\n');
+    await refreshAll();
+  } catch (e) { showToast('Ошибка: ' + e.message); }
+});
+
+$('btn-copy-rsc').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('rsc-code').textContent);
+  showToast('Конфиг .rsc скопирован');
+});
+
+$('btn-refresh-metrics').addEventListener('click', loadMetrics);
+
+refreshAll();
+loadMetrics();
+</script>
+</body>
+</html>

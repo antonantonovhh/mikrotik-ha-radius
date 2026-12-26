@@ -1,0 +1,16 @@
+# FreeRADIUS MikroTik VSA Dictionary excerpt (Vendor ID 14988)
+VENDOR          Mikrotik        14988
+
+BEGIN-VENDOR    Mikrotik
+ATTRIBUTE       Mikrotik-Recv-Limit             1       integer
+ATTRIBUTE       Mikrotik-Xmit-Limit             2       integer
+ATTRIBUTE       Mikrotik-Group                  3       string
+ATTRIBUTE       Mikrotik-Wireless-Forward       4       integer
+ATTRIBUTE       Mikrotik-Wireless-Skip-Dot1x    5       integer
+ATTRIBUTE       Mikrotik-Rate-Limit             8       string
+ATTRIBUTE       Mikrotik-Realm                  9       string
+ATTRIBUTE       Mikrotik-Host-IP                10      ipaddr
+ATTRIBUTE       Mikrotik-Mark-Id                11      string
+ATTRIBUTE       Mikrotik-Advertise-URL          12      string
+ATTRIBUTE       Mikrotik-Address-List           19      string
+END-VENDOR      Mikrotik

@@ -1,0 +1,47 @@
+groups:
+  - name: mikrotik_ha_radius_alerts
+    rules:
+      - alert: RadiusPrimaryDown
+        expr: radius_node_up{role="primary"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Primary FreeRADIUS node is DOWN ({{ $labels.ip }})"
+          description: "MikroTik fleet failed over to Secondary RADIUS. Investigate radius-primary immediately."
+
+      - alert: RadiusClusterDown
+        expr: radius_cluster_nodes_up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL: Both HA FreeRADIUS nodes are DOWN"
+          description: "All RADIUS nodes unreachable! MikroTik routers fell back to Local Break-Glass emergency credentials."
+
+      - alert: RadiusAuthLatencyHigh
+        expr: radius_node_latency_ms > 500
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High RADIUS auth latency on {{ $labels.node }} ({{ $value }} ms)"
+          description: "Authentication latency exceeds 500 ms (MikroTik timeout is 2000 ms). Check management VPN / OSPF / PostgreSQL."
+
+      - alert: RadiusRejectSpike
+        expr: increase(radius_auth_events_total{reply="Access-Reject"}[5m]) > 15
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Spike of RADIUS Access-Reject events (>15 in 5m)"
+          description: "Possible credential brute-force or misconfigured admin account across MikroTik fleet."
+
+      - alert: RadiusFallbackUsed
+        expr: increase(radius_auth_events_total{reply="Access-Accept-Fallback"}[15m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Local Break-Glass emergency admin login detected"
+          description: "Emergency break-glass fallback was used on a MikroTik router. Audit incident and rotate break-glass password."

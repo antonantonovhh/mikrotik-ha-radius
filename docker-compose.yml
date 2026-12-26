@@ -1,0 +1,148 @@
+# Production-like HA FreeRADIUS + PostgreSQL + Web Admin + Monitoring stack
+services:
+  postgres-primary:
+    image: postgres:16-alpine
+    container_name: radius-pg-primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-radius}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg_secret}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-radius_admin} -d ${POSTGRES_DB:-radius}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  radius-primary:
+    image: freeradius/freeradius-server:latest-alpine
+    container_name: radius-primary
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres-primary
+      POSTGRES_DB: ${POSTGRES_DB:-radius}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg_secret}
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    volumes:
+      - ./freeradius/mods-available/sql:/etc/raddb/mods-enabled/sql:ro
+      - ./freeradius/sites-available/default:/etc/raddb/sites-enabled/default:ro
+      - ./freeradius/dictionary.mikrotik:/etc/raddb/dictionary.mikrotik:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  radius-secondary:
+    image: freeradius/freeradius-server:latest-alpine
+    container_name: radius-secondary
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres-primary
+      POSTGRES_DB: ${POSTGRES_DB:-radius}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg_secret}
+    ports:
+      - "11812:1812/udp"
+      - "11813:1813/udp"
+    volumes:
+      - ./freeradius/mods-available/sql:/etc/raddb/mods-enabled/sql:ro
+      - ./freeradius/sites-available/default:/etc/raddb/sites-enabled/default:ro
+      - ./freeradius/dictionary.mikrotik:/etc/raddb/dictionary.mikrotik:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  radius-web:
+    build:
+      context: ./web
+    container_name: radius-web-portal
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    environment:
+      PORTAL_DB_PATH: /data/radius_portal.db
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:-demo-admin-token}
+      PRIMARY_RADIUS_IP: ${PRIMARY_RADIUS_IP:-10.255.0.10}
+      SECONDARY_RADIUS_IP: ${SECONDARY_RADIUS_IP:-10.255.0.11}
+      RADIUS_SHARED_SECRET: ${RADIUS_SHARED_SECRET:-CHANGE_ME_SHARED_SECRET}
+    ports:
+      - "8090:8090"
+    volumes:
+      - portal_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: radius-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: radius-alertmanager
+    restart: unless-stopped
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: radius-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-change_me_grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+
+volumes:
+  pg_data:
+  portal_data:
+  prom_data:
+  grafana_data:

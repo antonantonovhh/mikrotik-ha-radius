@@ -1,0 +1,7 @@
+---
+- name: Deploy HA FreeRADIUS Cluster, Web Admin Portal, and Monitoring
+  hosts: radius_servers
+  become: true
+  roles:
+    - role: radius_ha
+    - role: monitoring

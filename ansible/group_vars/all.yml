@@ -1,0 +1,24 @@
+---
+# Global variables for HA FreeRADIUS + MikroTik Fleet Rollout
+# Override secrets with ansible-vault in production!
+radius_primary_ip: "10.255.0.10"
+radius_secondary_ip: "10.255.0.11"
+radius_mgmt_subnet: "10.255.0.0/16"
+radius_shared_secret: "{{ vault_radius_shared_secret | default('CHANGE_ME_IN_VAULT') }}"
+radius_timeout: "2000ms"
+
+breakglass_username: "breakglass-ops"
+breakglass_password: "{{ vault_breakglass_password | default('CHANGE_ME_BREAKGLASS_IN_VAULT') }}"
+
+# OSPF defaults (Area 0 backbone over management VPN tunnels)
+ospf_enabled: true
+ospf_area_id: "0.0.0.0"
+ospf_md5_key: "{{ vault_ospf_md5_key | default('CHANGE_ME_OSPF_KEY_IN_VAULT') }}"
+ospf_tunnel_cost: 10
+
+# Safe batched rollout controls (100+ routers)
+rollout_batch_size: 10
+mikrotik_backup_dir: "../backups"
+stack_install_dir: "/opt/mikrotik-ha-radius"
+portal_port: 8090
+exporter_port: 9812

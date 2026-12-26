@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+.env
+backups/
+*.rsc
+!ansible/roles/mikrotik_rollout/templates/*.rsc.j2
+.DS_Store

@@ -1,0 +1,58 @@
+---
+- name: Install required Linux packages (Docker, UFW, fail2ban, freeradius-utils)
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - ufw
+      - fail2ban
+      - freeradius-utils
+      - python3
+    state: present
+    update_cache: true
+
+- name: Configure UFW firewall defaults
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - ufw default deny incoming
+    - ufw default allow outgoing
+    - ufw allow 22/tcp
+    - "ufw allow from {{ radius_mgmt_subnet }} to any port 1812 proto udp"
+    - "ufw allow from {{ radius_mgmt_subnet }} to any port 1813 proto udp"
+    - "ufw allow from {{ radius_mgmt_subnet }} to any port 2083 proto tcp"
+    - "ufw allow from {{ radius_mgmt_subnet }} to any port {{ portal_port }} proto tcp"
+    - "ufw --force enable"
+  changed_when: false
+
+- name: Ensure stack directory exists
+  ansible.builtin.file:
+    path: "{{ stack_install_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Configure Docker daemon JSON log rotation to prevent disk exhaustion
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "10m",
+          "max-file": "3"
+        }
+      }
+
+- name: Deploy HA FreeRADIUS + PostgreSQL + Web Portal stack via Docker Compose
+  ansible.builtin.command: docker compose up -d --build
+  args:
+    chdir: "{{ stack_install_dir }}"
+  changed_when: true
+
+- name: Verify Web Admin Portal health endpoint
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ portal_port }}/health"
+    return_content: true
+    status_code: 200
+  retries: 5
+  delay: 3

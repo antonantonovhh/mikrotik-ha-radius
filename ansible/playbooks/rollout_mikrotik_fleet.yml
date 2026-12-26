@@ -1,0 +1,13 @@
+---
+# Safe batched rollout to MikroTik fleet (pilot first via --limit mikrotik_pilot, then full 100+ fleet)
+# Usage:
+#   ansible-playbook playbooks/rollout_mikrotik_fleet.yml --limit mikrotik_pilot --check
+#   ansible-playbook playbooks/rollout_mikrotik_fleet.yml --limit mikrotik_pilot
+#   ansible-playbook playbooks/rollout_mikrotik_fleet.yml
+- name: Roll out HA RADIUS + Break-Glass Fallback + OSPF to MikroTik Fleet
+  hosts: mikrotik_fleet
+  gather_facts: false
+  serial: "{{ rollout_batch_size | default(10) }}"
+  max_fail_percentage: 10
+  roles:
+    - role: mikrotik_rollout
