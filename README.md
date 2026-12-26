@@ -2,6 +2,11 @@
 
 [![CI Validation](https://github.com/antonantonovhh/mikrotik-ha-radius/actions/workflows/ci.yml/badge.svg)](https://github.com/antonantonovhh/mikrotik-ha-radius/actions/workflows/ci.yml)
 
+> **Живой интерактивный стенд (HTTPS, без регистрации):** https://radius.167-17-188-208.sslip.io:8443/  
+> **Живые метрики Prometheus:** https://radius.167-17-188-208.sslip.io:8443/metrics
+
+![MikroTik HA RADIUS Web Admin Portal](docs/screenshots/portal_overview.png)
+
 Production-ready инженерный комплект для **централизованной отказоустойчивой аутентификации (HA AAA)** администраторов распределённого парка из **100+ маршрутизаторов MikroTik** с безопасной пакетной раскаткой через **Ansible**, шаблонами **OSPF (RouterOS v6 / v7)**, **веб-интерфейсом управления учётками** и полным **мониторингом (Prometheus + Grafana + Alertmanager + Zabbix)**.
 
 ---
